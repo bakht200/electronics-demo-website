@@ -1,36 +1,57 @@
 import "server-only";
-import { createHash, randomBytes } from "node:crypto";
+import { createHmac, timingSafeEqual } from "node:crypto";
 import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { cache } from "react";
-import { get, run } from "./db";
+import { get } from "./db";
 
 export type User = { id: number; name: string; email: string; role: "owner" | "staff" };
 
 const COOKIE = "shop_session";
 const DAYS = 14;
-const hash = (t: string) => createHash("sha256").update(t).digest("hex");
+const SECRET = process.env.SESSION_SECRET ?? "roshan-electronics-demo-secret-v1";
+
+const sign = (payload: string) => createHmac("sha256", SECRET).update(payload).digest("hex");
+
+function encode(userId: number, expires: number) {
+  const payload = `${userId}.${expires}`;
+  return `${payload}.${sign(payload)}`;
+}
+
+function decode(token: string): { userId: number; expires: number } | null {
+  const parts = token.split(".");
+  if (parts.length !== 3) return null;
+  const [idStr, expStr, sig] = parts;
+  const expected = sign(`${idStr}.${expStr}`);
+  if (sig.length !== expected.length || !timingSafeEqual(Buffer.from(sig), Buffer.from(expected))) return null;
+  const userId = Number(idStr);
+  const expires = Number(expStr);
+  if (!Number.isInteger(userId) || !Number.isFinite(expires) || expires <= Date.now()) return null;
+  return { userId, expires };
+}
 
 export async function startSession(userId: number) {
-  const token = randomBytes(32).toString("hex");
   const expires = Date.now() + DAYS * 864e5;
-  run("DELETE FROM sessions WHERE expires_at < ?", Date.now());
-  run("INSERT INTO sessions(token_hash,user_id,expires_at) VALUES(?,?,?)", hash(token), userId, expires);
   const https = (await headers()).get("x-forwarded-proto") === "https";
-  (await cookies()).set(COOKIE, token, { httpOnly: true, sameSite: "lax", secure: https, path: "/", expires: new Date(expires) });
+  (await cookies()).set(COOKIE, encode(userId, expires), {
+    httpOnly: true,
+    sameSite: "lax",
+    secure: https,
+    path: "/",
+    expires: new Date(expires),
+  });
 }
 
 export async function endSession() {
-  const jar = await cookies();
-  const t = jar.get(COOKIE)?.value;
-  if (t) run("DELETE FROM sessions WHERE token_hash=?", hash(t));
-  jar.delete(COOKIE);
+  (await cookies()).delete(COOKIE);
 }
 
 export const currentUser = cache(async (): Promise<User | null> => {
   const t = (await cookies()).get(COOKIE)?.value;
   if (!t) return null;
-  return get<User>("SELECT u.id,u.name,u.email,u.role FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.token_hash=? AND s.expires_at>? AND u.status='active'", hash(t), Date.now()) ?? null;
+  const data = decode(t);
+  if (!data) return null;
+  return get<User>("SELECT id,name,email,role FROM users WHERE id=? AND status='active'", data.userId) ?? null;
 });
 
 export async function requireUser() {
