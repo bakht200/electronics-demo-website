@@ -1,36 +1,41 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Roshan Electronics
 
-## Getting Started
+Demo website and shop system for an electronics store that sells on cash and installments.
 
-First, run the development server:
+## Run it
+
+Needs Node 22.13 or newer.
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+npm install
+npm run dev        # http://localhost:3000
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+For a client demo, use the faster production build: `npm run build && npm start`.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+| Account | Email | Password |
+| --- | --- | --- |
+| Owner | owner@demo.pk | demo1234 |
+| Staff | staff@demo.pk | demo1234 |
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+The database is created with sample data on first use, in `data/shop.db`. To start again with fresh data, stop the server, run `npm run demo:reset`, then start it again.
 
-## Learn More
+## How the money works
 
-To learn more about Next.js, take a look at the following resources:
+- **Installments:** the plan charge applies to the balance after the down payment. Months are rounded up to Rs 10 and the last month takes the difference.
+- **Collections:** money goes to the oldest unpaid installment first, so part and advance payments both work.
+- **Commission:** a percentage of the cash price after discount, fixed at the time of sale. The plan charge is not included.
+- **Profit:** counted in full on the day of sale. Net profit = sales - purchase cost - commission - expenses.
+- **Cancelled sales:** units return to stock and the sale leaves all reports.
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+## Where things are
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+- `src/app/(site)`: customer website
+- `src/app/shop`: shop system
+- `src/app/print`: invoices, receipts and commission slips
+- `src/lib/actions.ts`: every change to the data, with its rules
+- `src/lib/seed.ts`: sample data
 
-## Deploy on Vercel
+## Before real use
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+Change the demo passwords and remove the demo box in `src/app/(auth)/login/page.tsx`. Host it on a server with a permanent disk (a VPS, for example) and back up the `data` folder. Hosts that wipe files between requests, such as Vercel, need a hosted database instead of SQLite.
